@@ -185,9 +185,27 @@ class MainActivity : AppCompatActivity() {
                 else -> PrefsManager.POS_TOP
             }
             PrefsManager.setOverlayPosition(this, pos)
+            PrefsManager.clearCustomPos(this)
             if (PrefsManager.isOverlayEnabled(this)) {
                 GhostOverlayService.sendCommand(this, GhostOverlayService.ACTION_REFRESH_STYLE)
             }
+        }
+
+        binding.btnMoveOverlay.setOnClickListener {
+            if (!Settings.canDrawOverlays(this)) {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+                overlayPermLauncher.launch(intent)
+                return@setOnClickListener
+            }
+            GhostOverlayService.sendCommand(this, GhostOverlayService.ACTION_TOGGLE_DRAG_MODE)
+            Toast.makeText(
+                this,
+                "✋ Arraste a palavra para qualquer lugar da tela! Toque em Travar na notificação.",
+                Toast.LENGTH_LONG
+            ).show()
         }
 
         binding.switchPillStyle.setOnCheckedChangeListener { _, isChecked ->

@@ -19,6 +19,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.LayoutInflater
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.LinearLayout
@@ -41,6 +42,7 @@ class GhostOverlayService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private var screenReceiver: BroadcastReceiver? = null
     private var isReceiverRegistered = false
+    private var isDragMode = false
 
     private val rotateWordRunnable = Runnable {
         if (isScreenInteractive() && PrefsManager.isOverlayEnabled(this)) {
@@ -120,6 +122,19 @@ class GhostOverlayService : Service() {
                     startAsForeground(WordRepository.getCurrentWord(this))
                 }
             }
+            ACTION_TOGGLE_DRAG_MODE -> {
+                PrefsManager.setOverlayEnabled(this, true)
+                isDragMode = !isDragMode
+                startAsForeground(WordRepository.getCurrentWord(this))
+                attachOrUpdateOverlay(revealImmediately = true)
+            }
+            ACTION_LOCK_POSITION -> {
+                isDragMode = false
+                if (PrefsManager.isOverlayEnabled(this)) {
+                    startAsForeground(WordRepository.getCurrentWord(this))
+                    attachOrUpdateOverlay(revealImmediately = !PrefsManager.isMysteryMode(this))
+                }
+            }
         }
 
         notifyUiUpdated()
@@ -145,14 +160,19 @@ class GhostOverlayService : Service() {
         val speakIntent = servicePendingIntent(1, ACTION_SPEAK)
         val masterIntent = servicePendingIntent(2, ACTION_MASTER)
         val nextIntent = servicePendingIntent(3, ACTION_NEXT)
+        val lockIntent = servicePendingIntent(4, ACTION_LOCK_POSITION)
 
         val phoneticPart = if (word.phonetic.isNotBlank()) " (${word.phonetic})" else ""
         val audioTag = if (PrefsManager.isAudioLoopRunning(this)) " • 🎧 Fone" else ""
         val todayCount = PrefsManager.getTodayCount(this)
         val dailyGoal = PrefsManager.getDailyGoal(this)
-        val content = "${word.en}$phoneticPart = ${word.pt}$audioTag"
+        val content = if (isDragMode) {
+            "✋ Arraste a palavra na tela e toque em Travar"
+        } else {
+            "${word.en}$phoneticPart = ${word.pt}$audioTag"
+        }
 
-        return NotificationCompat.Builder(this, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_ghost_notif)
             .setContentTitle("👻 ${word.level} • Hoje: $todayCount/$dailyGoal")
             .setContentText(content)
@@ -160,10 +180,15 @@ class GhostOverlayService : Service() {
             .setOngoing(true)
             .setSilent(true)
             .setPriority(NotificationCompat.PRIORITY_MIN)
-            .addAction(0, "🔊 Ouvir", speakIntent)
-            .addAction(0, "✅ Já sei", masterIntent)
-            .addAction(0, "⏭️ Próxima", nextIntent)
-            .build()
+
+        if (isDragMode) {
+            builder.addAction(0, "🔒 Travar Posição", lockIntent)
+        } else {
+            builder.addAction(0, "🔊 Ouvir", speakIntent)
+                .addAction(0, "✅ Já sei", masterIntent)
+                .addAction(0, "⏭️ Próxima", nextIntent)
+        }
+        return builder.build()
     }
 
     private fun servicePendingIntent(requestCode: Int, action: String): PendingIntent {
@@ -220,24 +245,74 @@ class GhostOverlayService : Service() {
     }
 
     private fun buildLayoutParams(): WindowManager.LayoutParams {
-        val pos = PrefsManager.getOverlayPosition(this)
-        val (gravity, yOffset) = when (pos) {
-            PrefsManager.POS_CENTER -> (Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL) to (-dp(110))
-            PrefsManager.POS_BOTTOM -> (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) to dp(84)
-            else -> (Gravity.TOP or Gravity.CENTER_HORIZONTAL) to dp(42)
+        val baseFlags = if (isDragMode) {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+        } else {
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
         }
 
-        return WindowManager.LayoutParams(
+        val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            baseFlags,
             PixelFormat.TRANSLUCENT
-        ).apply {
-            this.gravity = gravity
-            this.y = yOffset
+        )
+
+        if (PrefsManager.isCustomPosEnabled(this) || isDragMode) {
+            params.gravity = Gravity.TOP or Gravity.START
+            params.x = PrefsManager.getCustomPosX(this)
+            params.y = PrefsManager.getCustomPosY(this)
+        } else {
+            val pos = PrefsManager.getOverlayPosition(this)
+            val (gravity, yOffset) = when (pos) {
+                PrefsManager.POS_CENTER -> (Gravity.CENTER_VERTICAL or Gravity.CENTER_HORIZONTAL) to (-dp(110))
+                PrefsManager.POS_BOTTOM -> (Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL) to dp(84)
+                else -> (Gravity.TOP or Gravity.CENTER_HORIZONTAL) to dp(42)
+            }
+            params.gravity = gravity
+            params.y = yOffset
+        }
+        return params
+    }
+
+    private fun attachDragTouchListener(view: View) {
+        if (!isDragMode) {
+            view.setOnTouchListener(null)
+            return
+        }
+        var initialX = 0
+        var initialY = 0
+        var initialTouchX = 0f
+        var initialTouchY = 0f
+
+        view.setOnTouchListener { _, event ->
+            val p = layoutParams ?: return@setOnTouchListener false
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    initialX = p.x
+                    initialY = p.y
+                    initialTouchX = event.rawX
+                    initialTouchY = event.rawY
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    p.x = (initialX + (event.rawX - initialTouchX).toInt()).coerceAtLeast(0)
+                    p.y = (initialY + (event.rawY - initialTouchY).toInt()).coerceAtLeast(0)
+                    try {
+                        windowManager?.updateViewLayout(view, p)
+                    } catch (_: Exception) {
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    PrefsManager.setCustomPos(this, p.x, p.y)
+                    true
+                }
+                else -> false
+            }
         }
     }
 
@@ -249,17 +324,21 @@ class GhostOverlayService : Service() {
         val tvTranslation = view.findViewById<TextView>(R.id.tvGhostTranslation)
         val tvBadge = view.findViewById<TextView>(R.id.tvGhostBadge)
 
-        val alpha = PrefsManager.getOverlayAlpha(this)
+        val alpha = if (isDragMode) 0.95f else PrefsManager.getOverlayAlpha(this)
         val pillStyle = PrefsManager.isOverlayPillStyle(this)
 
         container.alpha = alpha
-        if (pillStyle) {
+        if (isDragMode) {
+            container.setBackgroundResource(R.drawable.bg_ghost_pill_drag)
+            container.setPadding(dp(16), dp(8), dp(16), dp(8))
+        } else if (pillStyle) {
             container.setBackgroundResource(R.drawable.bg_ghost_pill)
             container.setPadding(dp(16), dp(8), dp(16), dp(8))
         } else {
             container.background = null
             container.setPadding(dp(8), dp(4), dp(8), dp(4))
         }
+        attachDragTouchListener(view)
 
         tvBadge.text = word.level
         tvEnglish.text = word.en
@@ -417,11 +496,13 @@ class GhostOverlayService : Service() {
         const val ACTION_MASTER = "com.ghostenglish.app.MASTER"
         const val ACTION_START_AUDIO_LOOP = "com.ghostenglish.app.START_AUDIO_LOOP"
         const val ACTION_STOP_AUDIO_LOOP = "com.ghostenglish.app.STOP_AUDIO_LOOP"
+        const val ACTION_TOGGLE_DRAG_MODE = "com.ghostenglish.app.TOGGLE_DRAG_MODE"
+        const val ACTION_LOCK_POSITION = "com.ghostenglish.app.LOCK_POSITION"
         const val ACTION_STATE_UPDATED = "com.ghostenglish.app.STATE_UPDATED"
 
         fun sendCommand(context: Context, action: String) {
             val intent = Intent(context, GhostOverlayService::class.java).apply { this.action = action }
-            if (action == ACTION_START_OVERLAY || action == ACTION_START_AUDIO_LOOP) {
+            if (action == ACTION_START_OVERLAY || action == ACTION_START_AUDIO_LOOP || action == ACTION_TOGGLE_DRAG_MODE) {
                 ContextCompat.startForegroundService(context, intent)
             } else {
                 context.startService(intent)

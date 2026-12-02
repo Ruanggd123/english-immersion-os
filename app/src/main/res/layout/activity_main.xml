@@ -238,6 +238,17 @@
                     android:layout_height="wrap_content" />
             </LinearLayout>
 
+            <com.google.android.material.button.MaterialButton
+                android:id="@+id/btnMoveOverlay"
+                style="@style/Widget.Material3.Button.OutlinedButton"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="✋ Posicionar Palavra Livremente na Tela"
+                android:textAllCaps="false"
+                android:textColor="@color/accent_blue"
+                android:textSize="12sp" />
+
             <!-- Live Preview Box -->
             <LinearLayout
                 android:layout_width="match_parent"

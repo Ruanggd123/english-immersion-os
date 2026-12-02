@@ -27,6 +27,9 @@ object PrefsManager {
     private const val KEY_LAST_ACTIVE_DATE = "last_active_date"
     private const val KEY_HIGHEST_NOTIFIED_STAGE = "highest_notified_stage"
     private const val KEY_BLIND_AUDIO_CARD = "blind_audio_card_mode"
+    private const val KEY_CUSTOM_POS_ENABLED = "custom_pos_enabled"
+    private const val KEY_CUSTOM_POS_X = "custom_pos_x"
+    private const val KEY_CUSTOM_POS_Y = "custom_pos_y"
 
     const val POS_TOP = 0
     const val POS_CENTER = 1
@@ -94,6 +97,20 @@ object PrefsManager {
 
     fun isBlindAudioCardMode(context: Context): Boolean = prefs(context).getBoolean(KEY_BLIND_AUDIO_CARD, false)
     fun setBlindAudioCardMode(context: Context, blind: Boolean) = prefs(context).edit().putBoolean(KEY_BLIND_AUDIO_CARD, blind).apply()
+
+    fun isCustomPosEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_CUSTOM_POS_ENABLED, false)
+    fun getCustomPosX(context: Context): Int = prefs(context).getInt(KEY_CUSTOM_POS_X, 40)
+    fun getCustomPosY(context: Context): Int = prefs(context).getInt(KEY_CUSTOM_POS_Y, 120)
+    fun setCustomPos(context: Context, x: Int, y: Int) {
+        prefs(context).edit()
+            .putBoolean(KEY_CUSTOM_POS_ENABLED, true)
+            .putInt(KEY_CUSTOM_POS_X, x)
+            .putInt(KEY_CUSTOM_POS_Y, y)
+            .apply()
+    }
+    fun clearCustomPos(context: Context) {
+        prefs(context).edit().putBoolean(KEY_CUSTOM_POS_ENABLED, false).apply()
+    }
 
     fun getTodayCount(context: Context): Int {
         val today = LocalDate.now().toString()
