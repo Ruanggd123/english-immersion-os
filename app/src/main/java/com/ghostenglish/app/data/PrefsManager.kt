@@ -74,7 +74,7 @@ object PrefsManager {
         prefs(context).edit().putInt(KEY_XP, next).apply()
     }
 
-    fun getDailyGoal(context: Context): Int = prefs(context).getInt(KEY_DAILY_GOAL, 20).coerceIn(5, 200)
+    fun getDailyGoal(context: Context): Int = prefs(context).getInt(KEY_DAILY_GOAL, 10).coerceIn(5, 200)
     fun setDailyGoal(context: Context, goal: Int) = prefs(context).edit().putInt(KEY_DAILY_GOAL, goal.coerceIn(5, 200)).apply()
 
     fun getStreakDays(context: Context): Int {
