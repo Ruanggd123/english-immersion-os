@@ -148,11 +148,13 @@ class GhostOverlayService : Service() {
 
         val phoneticPart = if (word.phonetic.isNotBlank()) " (${word.phonetic})" else ""
         val audioTag = if (PrefsManager.isAudioLoopRunning(this)) " • 🎧 Fone" else ""
+        val todayCount = PrefsManager.getTodayCount(this)
+        val dailyGoal = PrefsManager.getDailyGoal(this)
         val content = "${word.en}$phoneticPart = ${word.pt}$audioTag"
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_ghost_notif)
-            .setContentTitle("👻 ${word.level} • GhostEnglish")
+            .setContentTitle("👻 ${word.level} • Hoje: $todayCount/$dailyGoal")
             .setContentText(content)
             .setContentIntent(openAppIntent)
             .setOngoing(true)
@@ -264,17 +266,17 @@ class GhostOverlayService : Service() {
 
         if (word.phonetic.isNotBlank()) {
             tvPhonetic.visibility = View.VISIBLE
-            tvPhonetic.text = word.phonetic
+            tvPhonetic.text = "· ${word.phonetic}"
         } else {
             tvPhonetic.visibility = View.GONE
         }
 
         handler.removeCallbacks(revealTranslationRunnable)
         if (revealTranslation || !PrefsManager.isMysteryMode(this)) {
-            tvTranslation.text = "= ${word.pt}"
+            tvTranslation.text = word.pt
             tvTranslation.alpha = 1f
         } else {
-            tvTranslation.text = "= ..."
+            tvTranslation.text = "..."
             tvTranslation.alpha = 0.65f
             if (isScreenInteractive()) {
                 handler.postDelayed(revealTranslationRunnable, 5_000L)
@@ -286,7 +288,7 @@ class GhostOverlayService : Service() {
         val view = overlayView ?: return
         val word = WordRepository.getCurrentWord(this)
         val tvTranslation = view.findViewById<TextView>(R.id.tvGhostTranslation)
-        tvTranslation.text = "= ${word.pt}"
+        tvTranslation.text = word.pt
         tvTranslation.animate().alpha(1f).setDuration(350L).start()
     }
 

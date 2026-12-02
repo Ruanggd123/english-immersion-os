@@ -74,7 +74,6 @@ object WordRepository {
 
         val candidates = if (unmastered.isNotEmpty()) unmastered else pool.filter { it.id != currentId }.ifEmpty { pool }
 
-        // Prefer lowest seenCount, then oldest lastSeen; break ties slightly among top candidates so it stays fresh
         val sorted = candidates.sortedWith(
             compareBy<WordItem> { map[it.id]?.seenCount ?: 0 }
                 .thenBy { map[it.id]?.lastSeen ?: 0L }
@@ -92,7 +91,10 @@ object WordRepository {
 
     @Synchronized
     fun markMastered(context: Context, wordId: String): WordItem {
+        val all = getAllWords(context)
         val map = loadProgressMap(context)
+        val previousMastered = all.count { map[it.id]?.mastered == true }
+
         val prev = map[wordId] ?: WordProgress()
         val wasAlreadyMastered = prev.mastered
         map[wordId] = prev.copy(
@@ -105,6 +107,8 @@ object WordRepository {
         if (!wasAlreadyMastered) {
             PrefsManager.addXp(context, 10)
             PrefsManager.incrementTodayCount(context)
+            val newMastered = all.count { map[it.id]?.mastered == true }
+            MilestoneManager.checkAndNotifyMilestoneUnlock(context, previousMastered, newMastered)
         } else {
             PrefsManager.addXp(context, 2)
         }
@@ -133,10 +137,6 @@ object WordRepository {
         return candidates.take(15).random()
     }
 
-    fun getWordById(context: Context, wordId: String): WordItem? {
-        return getAllWords(context).find { it.id == wordId }
-    }
-
     @Synchronized
     fun getStats(context: Context): LearningStats {
         val all = getAllWords(context)
@@ -144,13 +144,24 @@ object WordRepository {
         val map = loadProgressMap(context)
         val masteredTotal = all.count { map[it.id]?.mastered == true }
         val levelMastered = levelPool.count { map[it.id]?.mastered == true }
+        val totalSize = all.size.coerceAtLeast(1)
+        val stage = MilestoneManager.getCurrentStage(masteredTotal)
+        val stagePct = MilestoneManager.getStageProgressPercent(masteredTotal, stage)
+        val overallPct = ((masteredTotal * 100f) / totalSize).toInt().coerceIn(0, 100)
+
         return LearningStats(
             masteredTotal = masteredTotal,
             totalWords = all.size,
             levelMastered = levelMastered,
             levelTotal = levelPool.size,
             todayCount = PrefsManager.getTodayCount(context),
-            xp = PrefsManager.getXp(context)
+            xp = PrefsManager.getXp(context),
+            dailyGoal = PrefsManager.getDailyGoal(context),
+            streakDays = PrefsManager.getStreakDays(context),
+            currentStage = stage,
+            nextStageTarget = stage.targetWords,
+            overallPercent = overallPct,
+            stagePercent = stagePct
         )
     }
 }

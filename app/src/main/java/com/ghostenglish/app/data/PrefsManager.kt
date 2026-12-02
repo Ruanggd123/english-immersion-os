@@ -22,6 +22,11 @@ object PrefsManager {
     private const val KEY_TODAY_COUNT = "today_count"
     private const val KEY_TODAY_DATE = "today_date"
     private const val KEY_PROGRESS_MAP = "progress_map_json"
+    private const val KEY_DAILY_GOAL = "daily_goal"
+    private const val KEY_STREAK_DAYS = "streak_days"
+    private const val KEY_LAST_ACTIVE_DATE = "last_active_date"
+    private const val KEY_HIGHEST_NOTIFIED_STAGE = "highest_notified_stage"
+    private const val KEY_BLIND_AUDIO_CARD = "blind_audio_card_mode"
 
     const val POS_TOP = 0
     const val POS_CENTER = 1
@@ -42,7 +47,7 @@ object PrefsManager {
     fun isOverlayPillStyle(context: Context): Boolean = prefs(context).getBoolean(KEY_OVERLAY_PILL, true)
     fun setOverlayPillStyle(context: Context, pill: Boolean) = prefs(context).edit().putBoolean(KEY_OVERLAY_PILL, pill).apply()
 
-    fun isMysteryMode(context: Context): Boolean = prefs(context).getBoolean(KEY_MYSTERY_MODE, true)
+    fun isMysteryMode(context: Context): Boolean = prefs(context).getBoolean(KEY_MYSTERY_MODE, false)
     fun setMysteryMode(context: Context, mystery: Boolean) = prefs(context).edit().putBoolean(KEY_MYSTERY_MODE, mystery).apply()
 
     fun getIntervalSeconds(context: Context): Int = prefs(context).getInt(KEY_INTERVAL_SECONDS, 90)
@@ -69,6 +74,27 @@ object PrefsManager {
         prefs(context).edit().putInt(KEY_XP, next).apply()
     }
 
+    fun getDailyGoal(context: Context): Int = prefs(context).getInt(KEY_DAILY_GOAL, 20).coerceIn(5, 200)
+    fun setDailyGoal(context: Context, goal: Int) = prefs(context).edit().putInt(KEY_DAILY_GOAL, goal.coerceIn(5, 200)).apply()
+
+    fun getStreakDays(context: Context): Int {
+        val lastActive = prefs(context).getString(KEY_LAST_ACTIVE_DATE, "") ?: ""
+        val storedStreak = prefs(context).getInt(KEY_STREAK_DAYS, 1).coerceAtLeast(1)
+        if (lastActive.isEmpty()) return 1
+        val today = LocalDate.now()
+        val yesterday = today.minusDays(1)
+        return when (lastActive) {
+            today.toString(), yesterday.toString() -> storedStreak
+            else -> 1
+        }
+    }
+
+    fun getHighestNotifiedStage(context: Context): Int = prefs(context).getInt(KEY_HIGHEST_NOTIFIED_STAGE, 0)
+    fun setHighestNotifiedStage(context: Context, stage: Int) = prefs(context).edit().putInt(KEY_HIGHEST_NOTIFIED_STAGE, stage).apply()
+
+    fun isBlindAudioCardMode(context: Context): Boolean = prefs(context).getBoolean(KEY_BLIND_AUDIO_CARD, false)
+    fun setBlindAudioCardMode(context: Context, blind: Boolean) = prefs(context).edit().putBoolean(KEY_BLIND_AUDIO_CARD, blind).apply()
+
     fun getTodayCount(context: Context): Int {
         val today = LocalDate.now().toString()
         val storedDate = prefs(context).getString(KEY_TODAY_DATE, "")
@@ -76,11 +102,24 @@ object PrefsManager {
     }
 
     fun incrementTodayCount(context: Context) {
-        val today = LocalDate.now().toString()
+        val today = LocalDate.now()
+        val todayStr = today.toString()
+        val yesterdayStr = today.minusDays(1).toString()
         val current = getTodayCount(context)
+
+        val lastActive = prefs(context).getString(KEY_LAST_ACTIVE_DATE, "") ?: ""
+        val currentStreak = prefs(context).getInt(KEY_STREAK_DAYS, 0)
+        val newStreak = when (lastActive) {
+            todayStr -> currentStreak.coerceAtLeast(1)
+            yesterdayStr -> currentStreak + 1
+            else -> 1
+        }
+
         prefs(context).edit()
-            .putString(KEY_TODAY_DATE, today)
+            .putString(KEY_TODAY_DATE, todayStr)
             .putInt(KEY_TODAY_COUNT, current + 1)
+            .putString(KEY_LAST_ACTIVE_DATE, todayStr)
+            .putInt(KEY_STREAK_DAYS, newStreak)
             .apply()
     }
 
