@@ -155,7 +155,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         binding.switchMysteryMode.setOnCheckedChangeListener { _, isChecked ->
-            if (suppressListeners) return@setOnCheckedStateChangeListener
+            if (suppressListeners) return@setOnCheckedChangeListener
             PrefsManager.setMysteryMode(this, isChecked)
             if (PrefsManager.isOverlayEnabled(this)) {
                 GhostOverlayService.sendCommand(this, GhostOverlayService.ACTION_REFRESH_STYLE)
